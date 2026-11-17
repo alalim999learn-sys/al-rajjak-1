@@ -6,10 +6,11 @@
 
 
 
+
 'use client';
 
-import React, { useState } from 'react';
-import StripeCheckoutModal from '../../components/StripCheckoutModal';
+import React, { useState, useEffect } from 'react';
+import SquareCheckoutModal from '@/components/SquareCheckoutModal';
 
 interface MenuItem {
   id: string;
@@ -198,19 +199,31 @@ interface OrderHistoryItem {
   time: string;
   items: CartItem[];
   totalAmount: number;
+  cardLast4: string;
 }
 
 export default function CafeMenuPage() {
   const [activeCategory, setActiveCategory] = useState<string>('hot-drinks');
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
-  const [isStripeModalOpen, setIsStripeModalOpen] = useState<boolean>(false);
+  const [isCartDrawerOpen, setIsCartDrawerOpen] = useState<boolean>(false);
+  const [isSquareModalOpen, setIsSquareModalOpen] = useState<boolean>(false);
   const [showHistory, setShowHistory] = useState<boolean>(false);
-  
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false);
-
   const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
+  const [paymentSuccessToast, setPaymentSuccessToast] = useState<string | null>(null);
+
+  // Start fresh with 0 orders and £0.00 revenue by clearing stored demo cache on load if needed
+  useEffect(() => {
+    const savedOrders = localStorage.getItem('astral_cafe_orders');
+    if (savedOrders) {
+      try {
+        setOrderHistory(JSON.parse(savedOrders));
+      } catch (e) {
+        setOrderHistory([]);
+      }
+    } else {
+      setOrderHistory([]);
+    }
+  }, []);
 
   const currentCategoryData = CAFE_MENU_DATA.find((cat) => cat.id === activeCategory) || CAFE_MENU_DATA[0];
 
@@ -241,30 +254,31 @@ export default function CafeMenuPage() {
   const totalItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = cart.reduce((sum, item) => sum + item.priceValue * item.quantity, 0);
 
-  const handleStripePayment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (cart.length === 0) return;
+  const handlePaymentSuccess = (orderId: string, cardLast4: string) => {
+    const newOrder: OrderHistoryItem = {
+      orderId,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      items: [...cart],
+      totalAmount: totalPrice,
+      cardLast4,
+    };
 
-    setIsProcessing(true);
-    setIsCartOpen(false);
+    const updatedOrders = [newOrder, ...orderHistory];
+    setOrderHistory(updatedOrders);
+    localStorage.setItem('astral_cafe_orders', JSON.stringify(updatedOrders));
 
-    const currentCartCopy = [...cart];
-    const currentTotal = totalPrice;
+    setCart([]);
+    setIsSquareModalOpen(false);
+    setIsCartDrawerOpen(false);
+    setShowHistory(true);
 
-    setTimeout(() => {
-      const newOrder: OrderHistoryItem = {
-        orderId: `AC-${Math.floor(1000 + Math.random() * 9000)}`,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        items: currentCartCopy,
-        totalAmount: currentTotal
-      };
+    setPaymentSuccessToast(`Order #${orderId} Paid (£${totalPrice.toFixed(2)})!`);
+    setTimeout(() => setPaymentSuccessToast(null), 4000);
+  };
 
-      setOrderHistory((prev) => [newOrder, ...prev]);
-      setCart([]); // পেমেন্ট শেষে কার্ট খালি করা হচ্ছে
-
-      setIsProcessing(false);
-      setPaymentSuccess(true);
-    }, 1500);
+  const clearDemoOrders = () => {
+    setOrderHistory([]);
+    localStorage.removeItem('astral_cafe_orders');
   };
 
   const totalRevenue = orderHistory.reduce((sum, order) => sum + order.totalAmount, 0);
@@ -294,6 +308,13 @@ export default function CafeMenuPage() {
         }
       `}</style>
 
+      {paymentSuccessToast && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-full shadow-xl text-xs font-black flex items-center gap-2 animate-bounce">
+          <span>✅</span>
+          <span>{paymentSuccessToast}</span>
+        </div>
+      )}
+
       {/* HEADER & CATEGORY TABS */}
       <div className="w-full bg-white shadow-md z-30 flex-shrink-0">
         <header className="bg-[#3e2723] text-stone-100 px-4 py-3.5 border-b border-[#4e342e] w-full">
@@ -322,7 +343,7 @@ export default function CafeMenuPage() {
 
               {totalItemsCount > 0 && !showHistory && (
                 <button
-                  onClick={() => setIsCartOpen(true)}
+                  onClick={() => setIsCartDrawerOpen(true)}
                   className="bg-amber-400 hover:bg-amber-300 text-stone-950 px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   <span>🛒 Cart</span>
@@ -363,25 +384,36 @@ export default function CafeMenuPage() {
       {/* MAIN VIEW */}
       {showHistory ? (
         <main className="w-full overflow-y-auto bg-stone-100 px-4 py-4 space-y-4 z-10 pb-28">
-          
-          <button
-            onClick={() => setShowHistory(false)}
-            className="w-full bg-[#3e2723] hover:bg-[#2c1d1a] text-amber-300 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all active:scale-95"
-          >
-            <span>← Return to Menu & Take Order</span>
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setShowHistory(false)}
+              className="flex-1 bg-[#3e2723] hover:bg-[#2c1d1a] text-amber-300 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all active:scale-95"
+            >
+              <span>← Return to Menu & Take Order</span>
+            </button>
+
+            {orderHistory.length > 0 && (
+              <button
+                onClick={clearDemoOrders}
+                className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3.5 py-3 rounded-2xl text-xs font-black cursor-pointer transition-all active:scale-95"
+                title="Reset Demo Data"
+              >
+                Reset
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-white border border-stone-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
               <span className="text-[10px] uppercase font-extrabold tracking-wider text-amber-700">Total Revenue Today</span>
               <h3 className="text-2xl font-black text-stone-900 mt-2">£{totalRevenue.toFixed(2)}</h3>
-              <p className="text-[10px] text-stone-500 mt-1">Live POS Stream</p>
+              <p className="text-[10px] text-stone-500 mt-1">Instant POS Sync</p>
             </div>
 
             <div className="bg-white border border-stone-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
               <span className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-700">Completed Orders</span>
               <h3 className="text-2xl font-black text-stone-900 mt-2">{orderHistory.length}</h3>
-              <p className="text-[10px] text-stone-500 mt-1">Stripe Verified</p>
+              <p className="text-[10px] text-stone-500 mt-1">Square Verified</p>
             </div>
           </div>
 
@@ -395,22 +427,34 @@ export default function CafeMenuPage() {
               <div className="bg-white border border-stone-200 p-8 rounded-3xl text-center space-y-2 shadow-xs">
                 <span className="text-2xl">☕</span>
                 <p className="text-xs font-bold text-stone-800">No orders placed yet</p>
-                <p className="text-[11px] text-stone-500">Go to menu and place a test order to see live updates instantly on this dashboard.</p>
+                <p className="text-[11px] text-stone-500">Go to menu and place a test order to see live dashboard sync.</p>
               </div>
             ) : (
-              orderHistory.map((order) => (
-                <div key={order.orderId} className="bg-white border border-stone-200 p-4 rounded-2xl shadow-xs flex justify-between items-center transition-all hover:border-amber-400">
-                  <div className="space-y-1">
+              orderHistory.map((ord, idx) => (
+                <div key={idx} className="bg-white border border-stone-200 p-4 rounded-2xl shadow-xs space-y-2.5">
+                  <div className="flex justify-between items-center">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-stone-900">{order.orderId}</span>
-                      <span className="text-[9px] bg-emerald-100 text-emerald-700 border border-emerald-300 px-2 py-0.5 rounded-md font-extrabold">Paid (Stripe)</span>
+                      <span className="text-xs font-black text-stone-900">Order #{ord.orderId}</span>
+                      <span className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-extrabold">
+                        PAID •••• {ord.cardLast4}
+                      </span>
                     </div>
-                    <p className="text-xs font-bold text-stone-700">
-                      {order.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
-                    </p>
-                    <span className="text-[10px] text-stone-400 font-mono">🕒 {order.time}</span>
+                    <span className="text-sm font-black text-amber-700">£{ord.totalAmount.toFixed(2)}</span>
                   </div>
-                  <span className="text-base font-black text-stone-900 font-mono">£{order.totalAmount.toFixed(2)}</span>
+
+                  <div className="bg-stone-50 rounded-xl p-2.5 space-y-1 border border-stone-100">
+                    {ord.items.map((item, i) => (
+                      <div key={i} className="flex justify-between text-[11px] text-stone-700">
+                        <span>{item.quantity}x {item.name}</span>
+                        <span className="font-bold">£{(item.priceValue * item.quantity).toFixed(2)}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-between items-center text-[10px] text-stone-400">
+                    <span>Paid at {ord.time}</span>
+                    <span className="text-emerald-600 font-bold">✓ Kitchen Notified</span>
+                  </div>
                 </div>
               ))
             )}
@@ -490,19 +534,10 @@ export default function CafeMenuPage() {
             </div>
             <div className="flex gap-2">
               <button
-                onClick={() => setIsCartOpen(true)}
-                className="bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl font-bold cursor-pointer transition-all"
+                onClick={() => setIsCartDrawerOpen(true)}
+                className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-black px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer shadow-lg transition-all active:scale-95"
               >
-                View Cart
-              </button>
-              <button
-                onClick={() => {
-                  setIsCartOpen(false);
-                  setIsStripeModalOpen(true);
-                }}
-                className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-black px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer shadow-lg transition-all active:scale-95"
-              >
-                Pay Now
+                Checkout Now
               </button>
             </div>
           </div>
@@ -523,12 +558,12 @@ export default function CafeMenuPage() {
       </footer>
 
       {/* CART DRAWER */}
-      {isCartOpen && (
+      {isCartDrawerOpen && (
         <div className="fixed inset-0 bg-black/60 z-50 flex justify-end backdrop-blur-xs">
           <div className="w-full max-w-sm bg-white h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-200">
             <div className="p-4 bg-[#3e2723] text-white flex justify-between items-center">
-              <h2 className="font-bold text-xs uppercase tracking-wider">Your Order Summary</h2>
-              <button onClick={() => setIsCartOpen(false)} className="text-stone-300 hover:text-white font-bold text-lg px-2 cursor-pointer">
+              <h2 className="font-bold text-xs uppercase tracking-wider">Your Cart (£{totalPrice.toFixed(2)})</h2>
+              <button onClick={() => setIsCartDrawerOpen(false)} className="text-stone-300 hover:text-white font-bold text-lg px-2 cursor-pointer">
                 ✕
               </button>
             </div>
@@ -558,41 +593,30 @@ export default function CafeMenuPage() {
 
             <div className="p-4 border-t bg-stone-50 space-y-3">
               <div className="flex justify-between font-black text-sm text-stone-900">
-                <span>Total Amount:</span>
+                <span>Total Due:</span>
                 <span>£{totalPrice.toFixed(2)}</span>
               </div>
               <button
                 onClick={() => {
-                  setIsCartOpen(false);
-                  setIsStripeModalOpen(true);
+                  setIsCartDrawerOpen(false);
+                  setIsSquareModalOpen(true);
                 }}
-                className="w-full bg-amber-400 hover:bg-amber-300 text-stone-950 font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow-md cursor-pointer"
+                className="w-full bg-amber-400 hover:bg-amber-300 text-stone-950 font-black py-3.5 rounded-xl text-xs uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95"
               >
-                Proceed to Pay (£{totalPrice.toFixed(2)})
+                Proceed to Secure Checkout →
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* STRIPE CHECKOUT MODAL - FIXED: Now passes live current cart and totalPrice correctly */}
-      <StripeCheckoutModal
-        isOpen={isStripeModalOpen}
-        onClose={() => {
-          setIsStripeModalOpen(false);
-          setPaymentSuccess(false);
-        }}
+      {/* SQUARE CHECKOUT MODAL COMPONENT */}
+      <SquareCheckoutModal
+        isOpen={isSquareModalOpen}
+        onClose={() => setIsSquareModalOpen(false)}
         cart={cart}
         totalPrice={totalPrice}
-        isProcessing={isProcessing}
-        paymentSuccess={paymentSuccess}
-        onPaymentSubmit={handleStripePayment}
-        onSuccessClose={() => {
-          setPaymentSuccess(false);
-          setIsStripeModalOpen(false);
-          setShowHistory(true);
-        }}
-        shopName="Astral Café"
+        onPaymentSuccess={handlePaymentSuccess}
       />
 
     </div>

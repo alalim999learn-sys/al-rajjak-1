@@ -9,8 +9,8 @@
 
 'use client';
 
-import React, { useState } from 'react';
-import StripeCheckoutModal from '../../components/StripCheckoutModal';
+import React, { useState, useEffect } from 'react';
+import SquareCheckoutModal from '@/components/SquareCheckoutModal';
 
 interface Service {
   id: string;
@@ -150,19 +150,30 @@ interface OrderHistoryItem {
   time: string;
   items: CartItem[];
   totalAmount: number;
+  cardLast4: string;
 }
 
 export default function BarberMenuPage() {
   const [activeCategory, setActiveCategory] = useState<string>('haircuts');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
-  const [isStripeModalOpen, setIsStripeModalOpen] = useState<boolean>(false);
+  const [isSquareModalOpen, setIsSquareModalOpen] = useState<boolean>(false);
   const [showHistory, setShowHistory] = useState<boolean>(false);
-  
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const [paymentSuccess, setPaymentSuccess] = useState<boolean>(false);
-
   const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
+  const [paymentSuccessToast, setPaymentSuccessToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const savedOrders = localStorage.getItem('barber_king_orders');
+    if (savedOrders) {
+      try {
+        setOrderHistory(JSON.parse(savedOrders));
+      } catch (e) {
+        setOrderHistory([]);
+      }
+    } else {
+      setOrderHistory([]);
+    }
+  }, []);
 
   const currentCategoryData = MENU_DATA.find((cat) => cat.id === activeCategory) || MENU_DATA[0];
 
@@ -193,30 +204,31 @@ export default function BarberMenuPage() {
   const totalItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = cart.reduce((sum, item) => sum + item.priceValue * item.quantity, 0);
 
-  const handleStripePayment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (cart.length === 0) return;
+  const handlePaymentSuccess = (orderId: string, cardLast4: string) => {
+    const newOrder: OrderHistoryItem = {
+      orderId,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      items: [...cart],
+      totalAmount: totalPrice,
+      cardLast4,
+    };
 
-    setIsProcessing(true);
+    const updatedOrders = [newOrder, ...orderHistory];
+    setOrderHistory(updatedOrders);
+    localStorage.setItem('barber_king_orders', JSON.stringify(updatedOrders));
+
+    setCart([]);
+    setIsSquareModalOpen(false);
     setIsCartOpen(false);
+    setShowHistory(true);
 
-    const currentCartCopy = [...cart];
-    const currentTotal = totalPrice;
+    setPaymentSuccessToast(`Service Paid #${orderId} (£{totalPrice.toFixed(2)})!`);
+    setTimeout(() => setPaymentSuccessToast(null), 4000);
+  };
 
-    setTimeout(() => {
-      const newOrder: OrderHistoryItem = {
-        orderId: `BK-${Math.floor(1000 + Math.random() * 9000)}`,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        items: currentCartCopy,
-        totalAmount: currentTotal
-      };
-
-      setOrderHistory((prev) => [newOrder, ...prev]);
-      setCart([]); // পেমেন্ট শেষে কার্ট খালি করা হচ্ছে
-
-      setIsProcessing(false);
-      setPaymentSuccess(true);
-    }, 2000);
+  const clearDemoOrders = () => {
+    setOrderHistory([]);
+    localStorage.removeItem('barber_king_orders');
   };
 
   const totalRevenue = orderHistory.reduce((sum, order) => sum + order.totalAmount, 0);
@@ -238,6 +250,13 @@ export default function BarberMenuPage() {
           animation: colorShift 2s ease infinite;
         }
       `}</style>
+
+      {paymentSuccessToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-full shadow-xl text-xs font-black flex items-center gap-2 animate-bounce">
+          <span>✅</span>
+          <span>{paymentSuccessToast}</span>
+        </div>
+      )}
 
       <div className="w-full h-dvh bg-white text-neutral-900 flex flex-col overflow-hidden relative m-0 p-0">
         
@@ -283,7 +302,7 @@ export default function BarberMenuPage() {
           </div>
         </header>
 
-        {/* CATEGORY TABS (Hidden when Owner Dashboard is open) */}
+        {/* CATEGORY TABS */}
         {!showHistory && (
           <div className="w-full bg-neutral-100 border-b border-neutral-200/90 z-20 fixed top-[65px] left-0 right-0">
             <div className="flex w-full">
@@ -316,12 +335,24 @@ export default function BarberMenuPage() {
         {showHistory ? (
           <main className="w-full overflow-y-auto bg-neutral-50 px-4 pt-[85px] pb-32 space-y-4 z-10">
             
-            <button
-              onClick={() => setShowHistory(false)}
-              className="w-full bg-neutral-950 hover:bg-neutral-900 text-amber-400 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all active:scale-95"
-            >
-              <span>← Return to Menu & Take Booking</span>
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowHistory(false)}
+                className="flex-1 bg-neutral-950 hover:bg-neutral-900 text-amber-400 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all active:scale-95"
+              >
+                <span>← Return to Menu & Pay Services</span>
+              </button>
+
+              {orderHistory.length > 0 && (
+                <button
+                  onClick={clearDemoOrders}
+                  className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3.5 py-3 rounded-2xl text-xs font-black cursor-pointer transition-all active:scale-95"
+                  title="Reset Demo Data"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white border border-neutral-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
@@ -331,38 +362,50 @@ export default function BarberMenuPage() {
               </div>
 
               <div className="bg-white border border-neutral-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
-                <span className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-600">Completed Bookings</span>
+                <span className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-600">Paid Services</span>
                 <h3 className="text-2xl font-black text-neutral-900 mt-2">{orderHistory.length}</h3>
-                <p className="text-[10px] text-neutral-500 mt-1">Stripe Verified</p>
+                <p className="text-[10px] text-neutral-500 mt-1">Square Verified</p>
               </div>
             </div>
 
             <div className="space-y-3 pt-2">
               <div className="flex justify-between items-center px-1">
-                <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600">Live Orders Stream</h3>
+                <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600">Live Paid Services Stream</h3>
                 <span className="text-[10px] bg-emerald-100 text-emerald-700 border border-emerald-300 px-2 py-0.5 rounded-full font-extrabold">● Real-time Sync</span>
               </div>
 
               {orderHistory.length === 0 ? (
                 <div className="bg-white border border-neutral-200 p-8 rounded-3xl text-center space-y-2 shadow-xs">
                   <span className="text-2xl">✂️</span>
-                  <p className="text-xs font-bold text-neutral-800">No bookings placed yet</p>
-                  <p className="text-[11px] text-neutral-500">Go to menu and place a test booking to see live updates instantly on this dashboard.</p>
+                  <p className="text-xs font-bold text-neutral-800">No paid services yet</p>
+                  <p className="text-[11px] text-neutral-500">Go to menu and pay for a service to see live updates instantly on this dashboard.</p>
                 </div>
               ) : (
-                orderHistory.map((order) => (
-                  <div key={order.orderId} className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex justify-between items-center transition-all hover:border-amber-400">
-                    <div className="space-y-1">
+                orderHistory.map((order, idx) => (
+                  <div key={idx} className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs space-y-2.5">
+                    <div className="flex justify-between items-center">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-black text-neutral-900">{order.orderId}</span>
-                        <span className="text-[9px] bg-emerald-100 text-emerald-700 border border-emerald-300 px-2 py-0.5 rounded-md font-extrabold">Paid (Stripe)</span>
+                        <span className="text-xs font-black text-neutral-900">Service #{order.orderId}</span>
+                        <span className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-extrabold">
+                          PAID •••• {order.cardLast4}
+                        </span>
                       </div>
-                      <p className="text-xs font-bold text-neutral-700">
-                        {order.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
-                      </p>
-                      <span className="text-[10px] text-neutral-400 font-mono">🕒 {order.time}</span>
+                      <span className="text-sm font-black text-amber-600">£{order.totalAmount.toFixed(2)}</span>
                     </div>
-                    <span className="text-base font-black text-neutral-900 font-mono">£{order.totalAmount.toFixed(2)}</span>
+
+                    <div className="bg-neutral-50 rounded-xl p-2.5 space-y-1 border border-neutral-100">
+                      {order.items.map((item, i) => (
+                        <div key={i} className="flex justify-between text-[11px] text-neutral-700">
+                          <span>{item.quantity}x {item.name}</span>
+                          <span className="font-bold">£{(item.priceValue * item.quantity).toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex justify-between items-center text-[10px] text-neutral-400">
+                      <span>Paid at {order.time}</span>
+                      <span className="text-emerald-600 font-bold">✓ Barber Station Notified</span>
+                    </div>
                   </div>
                 ))
               )}
@@ -463,7 +506,7 @@ export default function BarberMenuPage() {
                 <button
                   onClick={() => {
                     setIsCartOpen(false);
-                    setIsStripeModalOpen(true);
+                    setIsSquareModalOpen(true);
                   }}
                   className="bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black px-4 py-2 rounded-lg text-xs uppercase tracking-wider cursor-pointer"
                 >
@@ -528,7 +571,7 @@ export default function BarberMenuPage() {
                 <button
                   onClick={() => {
                     setIsCartOpen(false);
-                    setIsStripeModalOpen(true);
+                    setIsSquareModalOpen(true);
                   }}
                   className="w-full bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow-md cursor-pointer"
                 >
@@ -539,24 +582,13 @@ export default function BarberMenuPage() {
           </div>
         )}
 
-        {/* STRIPE CHECKOUT MODAL */}
-        <StripeCheckoutModal
-          isOpen={isStripeModalOpen}
-          onClose={() => {
-            setIsStripeModalOpen(false);
-            setPaymentSuccess(false);
-          }}
+        {/* SQUARE CHECKOUT MODAL */}
+        <SquareCheckoutModal
+          isOpen={isSquareModalOpen}
+          onClose={() => setIsSquareModalOpen(false)}
           cart={cart}
           totalPrice={totalPrice}
-          isProcessing={isProcessing}
-          paymentSuccess={paymentSuccess}
-          onPaymentSubmit={handleStripePayment}
-          onSuccessClose={() => {
-            setPaymentSuccess(false);
-            setIsStripeModalOpen(false);
-            setShowHistory(true);
-          }}
-          shopName="Barber King"
+          onPaymentSuccess={handlePaymentSuccess}
         />
 
       </div>
