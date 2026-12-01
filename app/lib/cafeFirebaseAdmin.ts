@@ -1,4 +1,4 @@
-
+////C:\Users\Shanon\al-rajjak-1\app\lib\cafeFirebaseAdmin.ts
 
 
 
@@ -10,7 +10,14 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 function formatPrivateKey(key?: string) {
-  return key ? key.replace(/\\n/g, '\n') : undefined;
+  if (!key) return undefined;
+
+  return key
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .trim();
 }
 
 export function getCafeAdminDb() {
