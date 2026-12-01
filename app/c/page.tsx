@@ -6,11 +6,12 @@
 
 
 
-
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import SquareCheckoutModal from '@/components/SquareCheckoutModal';
+
+const SHOP_ID = 'cafe-artisan-w1u';
 
 interface MenuItem {
   id: string;
@@ -194,12 +195,12 @@ interface CartItem {
   quantity: number;
 }
 
-interface OrderHistoryItem {
+interface PaidExitPass {
   orderId: string;
-  time: string;
-  items: CartItem[];
+  itemsSummary: string;
   totalAmount: number;
   cardLast4: string;
+  paidAt: string;
 }
 
 export default function CafeMenuPage() {
@@ -207,23 +208,8 @@ export default function CafeMenuPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState<boolean>(false);
   const [isSquareModalOpen, setIsSquareModalOpen] = useState<boolean>(false);
-  const [showHistory, setShowHistory] = useState<boolean>(false);
-  const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
+  const [paidExitPass, setPaidExitPass] = useState<PaidExitPass | null>(null);
   const [paymentSuccessToast, setPaymentSuccessToast] = useState<string | null>(null);
-
-  // Start fresh with 0 orders and £0.00 revenue by clearing stored demo cache on load if needed
-  useEffect(() => {
-    const savedOrders = localStorage.getItem('astral_cafe_orders');
-    if (savedOrders) {
-      try {
-        setOrderHistory(JSON.parse(savedOrders));
-      } catch (e) {
-        setOrderHistory([]);
-      }
-    } else {
-      setOrderHistory([]);
-    }
-  }, []);
 
   const currentCategoryData = CAFE_MENU_DATA.find((cat) => cat.id === activeCategory) || CAFE_MENU_DATA[0];
 
@@ -254,38 +240,50 @@ export default function CafeMenuPage() {
   const totalItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = cart.reduce((sum, item) => sum + item.priceValue * item.quantity, 0);
 
-  const handlePaymentSuccess = (orderId: string, cardLast4: string) => {
-    const newOrder: OrderHistoryItem = {
-      orderId,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      items: [...cart],
-      totalAmount: totalPrice,
-      cardLast4,
-    };
+  const handlePaymentSuccess = async (orderId: string, cardLast4: string) => {
+    const itemsSummary = cart.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+    const amountToSave = totalPrice;
+    const paidAt = new Date().toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
-    const updatedOrders = [newOrder, ...orderHistory];
-    setOrderHistory(updatedOrders);
-    localStorage.setItem('astral_cafe_orders', JSON.stringify(updatedOrders));
+    setPaidExitPass({
+      orderId,
+      itemsSummary,
+      totalAmount: amountToSave,
+      cardLast4,
+      paidAt,
+    });
 
     setCart([]);
     setIsSquareModalOpen(false);
     setIsCartDrawerOpen(false);
-    setShowHistory(true);
 
-    setPaymentSuccessToast(`Order #${orderId} Paid (£${totalPrice.toFixed(2)})!`);
+    setPaymentSuccessToast(`Order #${orderId} Paid (£${amountToSave.toFixed(2)})!`);
     setTimeout(() => setPaymentSuccessToast(null), 4000);
-  };
 
-  const clearDemoOrders = () => {
-    setOrderHistory([]);
-    localStorage.removeItem('astral_cafe_orders');
+    try {
+      await fetch('/api/cafe-orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          shopId: SHOP_ID,
+          itemsSummary,
+          totalAmount: amountToSave,
+          cardLast4,
+        }),
+      });
+    } catch (err) {
+      console.error('Error saving cafe order to Firestore:', err);
+    }
   };
-
-  const totalRevenue = orderHistory.reduce((sum, order) => sum + order.totalAmount, 0);
 
   return (
     <div className="w-full h-dvh bg-stone-50 text-stone-900 grid grid-rows-[auto_1fr_auto] antialiased selection:bg-amber-400 selection:text-stone-950 overflow-hidden relative">
-
       <style jsx>{`
         @keyframes colorShift {
           0% { background-position: 0% 50%; }
@@ -333,198 +331,107 @@ export default function CafeMenuPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            {totalItemsCount > 0 && (
               <button
-                onClick={() => setShowHistory(!showHistory)}
-                className="bg-amber-400 hover:bg-amber-300 text-stone-950 px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-md active:scale-95"
+                onClick={() => setIsCartDrawerOpen(true)}
+                className="bg-amber-400 hover:bg-amber-300 text-stone-950 px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
               >
-                {showHistory ? '← Back to Menu' : '📊 Owner Dashboard'}
+                <span>🛒 Cart</span>
+                <span className="bg-stone-950 text-amber-300 px-1.5 py-0.5 rounded-full text-[10px]">
+                  {totalItemsCount}
+                </span>
               </button>
-
-              {totalItemsCount > 0 && !showHistory && (
-                <button
-                  onClick={() => setIsCartDrawerOpen(true)}
-                  className="bg-amber-400 hover:bg-amber-300 text-stone-950 px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
-                >
-                  <span>🛒 Cart</span>
-                  <span className="bg-stone-950 text-amber-300 px-1.5 py-0.5 rounded-full text-[10px]">
-                    {totalItemsCount}
-                  </span>
-                </button>
-              )}
-            </div>
+            )}
           </div>
         </header>
 
-        {!showHistory && (
-          <div className="bg-stone-200 border-b border-stone-300 w-full">
-            <div className="grid grid-cols-2 gap-0 w-full">
-              {CAFE_MENU_DATA.map((cat, idx) => {
-                const isActive = cat.id === activeCategory;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setActiveCategory(cat.id)}
-                    className={`w-full py-3 px-2 text-xs font-bold tracking-wide transition-all text-center truncate cursor-pointer select-none ${
-                      idx % 2 === 0 ? 'border-r border-stone-300' : ''
-                    } ${idx < 2 ? 'border-b border-stone-300' : ''} ${
-                      isActive ? 'bg-[#3e2723] text-amber-100 font-black shadow-inner' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                    }`}
-                  >
-                    {cat.title}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* MAIN VIEW */}
-      {showHistory ? (
-        <main className="w-full overflow-y-auto bg-stone-100 px-4 py-4 space-y-4 z-10 pb-28">
-          <div className="flex gap-2">
-            <button
-              onClick={() => setShowHistory(false)}
-              className="flex-1 bg-[#3e2723] hover:bg-[#2c1d1a] text-amber-300 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all active:scale-95"
-            >
-              <span>← Return to Menu & Take Order</span>
-            </button>
-
-            {orderHistory.length > 0 && (
-              <button
-                onClick={clearDemoOrders}
-                className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3.5 py-3 rounded-2xl text-xs font-black cursor-pointer transition-all active:scale-95"
-                title="Reset Demo Data"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white border border-stone-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
-              <span className="text-[10px] uppercase font-extrabold tracking-wider text-amber-700">Total Revenue Today</span>
-              <h3 className="text-2xl font-black text-stone-900 mt-2">£{totalRevenue.toFixed(2)}</h3>
-              <p className="text-[10px] text-stone-500 mt-1">Instant POS Sync</p>
-            </div>
-
-            <div className="bg-white border border-stone-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
-              <span className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-700">Completed Orders</span>
-              <h3 className="text-2xl font-black text-stone-900 mt-2">{orderHistory.length}</h3>
-              <p className="text-[10px] text-stone-500 mt-1">Square Verified</p>
-            </div>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            <div className="flex justify-between items-center px-1">
-              <h3 className="text-xs font-black uppercase tracking-wider text-stone-600">Live Orders Stream</h3>
-              <span className="text-[10px] bg-emerald-100 text-emerald-700 border border-emerald-300 px-2 py-0.5 rounded-full font-extrabold">● Real-time Sync</span>
-            </div>
-
-            {orderHistory.length === 0 ? (
-              <div className="bg-white border border-stone-200 p-8 rounded-3xl text-center space-y-2 shadow-xs">
-                <span className="text-2xl">☕</span>
-                <p className="text-xs font-bold text-stone-800">No orders placed yet</p>
-                <p className="text-[11px] text-stone-500">Go to menu and place a test order to see live dashboard sync.</p>
-              </div>
-            ) : (
-              orderHistory.map((ord, idx) => (
-                <div key={idx} className="bg-white border border-stone-200 p-4 rounded-2xl shadow-xs space-y-2.5">
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-stone-900">Order #{ord.orderId}</span>
-                      <span className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-extrabold">
-                        PAID •••• {ord.cardLast4}
-                      </span>
-                    </div>
-                    <span className="text-sm font-black text-amber-700">£{ord.totalAmount.toFixed(2)}</span>
-                  </div>
-
-                  <div className="bg-stone-50 rounded-xl p-2.5 space-y-1 border border-stone-100">
-                    {ord.items.map((item, i) => (
-                      <div key={i} className="flex justify-between text-[11px] text-stone-700">
-                        <span>{item.quantity}x {item.name}</span>
-                        <span className="font-bold">£{(item.priceValue * item.quantity).toFixed(2)}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex justify-between items-center text-[10px] text-stone-400">
-                    <span>Paid at {ord.time}</span>
-                    <span className="text-emerald-600 font-bold">✓ Kitchen Notified</span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </main>
-      ) : (
-        <main className="w-full overflow-y-auto bg-stone-50 px-3 py-3 space-y-3 z-10 pb-28">
-          <div className="space-y-3">
-            {currentCategoryData.items.map((item) => {
-              const cartItem = cart.find((c) => c.id === item.id);
-              const qty = cartItem ? cartItem.quantity : 0;
-
+        <div className="bg-stone-200 border-b border-stone-300 w-full">
+          <div className="grid grid-cols-2 gap-0 w-full">
+            {CAFE_MENU_DATA.map((cat, idx) => {
+              const isActive = cat.id === activeCategory;
               return (
-                <div key={item.id} className="group bg-white border border-stone-200 hover:border-amber-400 rounded-2xl flex items-stretch h-32 shadow-xs transition-all overflow-hidden">
-                  <div className="relative w-28 h-full bg-stone-100 flex-shrink-0">
-                    <img src={item.image} alt={item.name} className="w-full h-full object-cover rounded-l-2xl" />
-                  </div>
-
-                  <div className="flex-1 min-w-0 p-3.5 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <h3 className="text-xs sm:text-sm font-extrabold text-stone-900 truncate">{item.name}</h3>
-                        {item.badge && (
-                          <span className="text-[9px] font-extrabold uppercase bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
-                            {item.badge}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-stone-600 line-clamp-2">{item.description}</p>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-black text-stone-900">{item.price}</span>
-
-                      {qty === 0 ? (
-                        <button
-                          onClick={() => addToCart(item)}
-                          className="bg-stone-900 hover:bg-stone-800 text-amber-300 px-3.5 py-1.5 rounded-xl text-xs font-black active:scale-95 cursor-pointer shadow-xs transition-all"
-                        >
-                          + Add
-                        </button>
-                      ) : (
-                        <div className="flex items-center gap-2 bg-stone-100 border border-stone-300 rounded-xl px-2 py-1 shadow-inner">
-                          <button
-                            onClick={() => decreaseQuantity(item.id)}
-                            className="w-6 h-6 bg-white border border-stone-300 text-stone-800 font-bold rounded-lg flex items-center justify-center active:scale-90 cursor-pointer shadow-xs"
-                          >
-                            -
-                          </button>
-                          <span className="text-xs font-black text-stone-900 w-4 text-center">{qty}</span>
-                          <button
-                            onClick={() => addToCart(item)}
-                            className="w-6 h-6 bg-stone-900 text-amber-300 font-black rounded-lg flex items-center justify-center active:scale-90 cursor-pointer shadow-xs"
-                          >
-                            +
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={`w-full py-3 px-2 text-xs font-bold tracking-wide transition-all text-center truncate cursor-pointer select-none ${
+                    idx % 2 === 0 ? 'border-r border-stone-300' : ''
+                  } ${idx < 2 ? 'border-b border-stone-300' : ''} ${
+                    isActive ? 'bg-[#3e2723] text-amber-100 font-black shadow-inner' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                  }`}
+                >
+                  {cat.title}
+                </button>
               );
             })}
           </div>
-        </main>
-      )}
+        </div>
+      </div>
+
+      {/* MAIN MENU LIST */}
+      <main className="w-full overflow-y-auto bg-stone-50 px-3 py-3 space-y-3 z-10 pb-28">
+        <div className="space-y-3">
+          {currentCategoryData.items.map((item) => {
+            const cartItem = cart.find((c) => c.id === item.id);
+            const qty = cartItem ? cartItem.quantity : 0;
+
+            return (
+              <div key={item.id} className="group bg-white border border-stone-200 hover:border-amber-400 rounded-2xl flex items-stretch h-32 shadow-xs transition-all overflow-hidden">
+                <div className="relative w-28 h-full bg-stone-100 flex-shrink-0">
+                  <img src={item.image} alt={item.name} className="w-full h-full object-cover rounded-l-2xl" />
+                </div>
+
+                <div className="flex-1 min-w-0 p-3.5 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <h3 className="text-xs sm:text-sm font-extrabold text-stone-900 truncate">{item.name}</h3>
+                      {item.badge && (
+                        <span className="text-[9px] font-extrabold uppercase bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-stone-600 line-clamp-2">{item.description}</p>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-black text-stone-900">{item.price}</span>
+
+                    {qty === 0 ? (
+                      <button
+                        onClick={() => addToCart(item)}
+                        className="bg-stone-900 hover:bg-stone-800 text-amber-300 px-3.5 py-1.5 rounded-xl text-xs font-black active:scale-95 cursor-pointer shadow-xs transition-all"
+                      >
+                        + Add
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2 bg-stone-100 border border-stone-300 rounded-xl px-2 py-1 shadow-inner">
+                        <button
+                          onClick={() => decreaseQuantity(item.id)}
+                          className="w-6 h-6 bg-white border border-stone-300 text-stone-800 font-bold rounded-lg flex items-center justify-center active:scale-90 cursor-pointer shadow-xs"
+                        >
+                          -
+                        </button>
+                        <span className="text-xs font-black text-stone-900 w-4 text-center">{qty}</span>
+                        <button
+                          onClick={() => addToCart(item)}
+                          className="w-6 h-6 bg-stone-900 text-amber-300 font-black rounded-lg flex items-center justify-center active:scale-90 cursor-pointer shadow-xs"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </main>
 
       {/* FOOTER & REVIEW */}
       <footer className="w-full bg-stone-950 text-stone-100 p-3.5 z-30 border-t border-stone-800 shadow-2xl flex-shrink-0 space-y-2.5">
-        {cart.length > 0 && !showHistory && (
+        {cart.length > 0 && (
           <div className="bg-stone-900 border border-stone-800 rounded-2xl p-3.5 flex items-center justify-between shadow-lg">
             <div>
               <p className="text-[10px] uppercase tracking-wider text-amber-400 font-extrabold">
@@ -619,6 +526,58 @@ export default function CafeMenuPage() {
         onPaymentSuccess={handlePaymentSuccess}
       />
 
+      {/* BIG COLORFUL PAID EXIT SCREEN */}
+      {paidExitPass && (
+        <div className="fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-stone-950 to-amber-950 text-white flex flex-col justify-between p-5 overflow-y-auto">
+          <div className="space-y-4 pt-2 text-center">
+            <div className="mx-auto w-16 h-16 rounded-full bg-gradient-to-tr from-emerald-400 to-lime-300 text-stone-950 flex items-center justify-center text-3xl font-black shadow-lg shadow-emerald-500/40 animate-bounce">
+              ✓
+            </div>
+
+            <div className="inline-flex items-center gap-2 bg-emerald-400/20 border border-emerald-400/50 text-emerald-300 font-black text-xs px-4 py-1.5 rounded-full uppercase tracking-widest">
+              <span>Order Paid • Show Staff</span>
+            </div>
+
+            <p className="text-xs font-bold uppercase tracking-widest text-stone-400">
+              Astral Café • Order #{paidExitPass.orderId}
+            </p>
+          </div>
+
+          <div className="my-4 space-y-4">
+            <div className="bg-gradient-to-r from-emerald-500/20 via-amber-500/15 to-orange-500/20 border-2 border-emerald-400/60 rounded-3xl p-5 text-center shadow-xl">
+              <p className="text-xs font-black uppercase tracking-widest text-emerald-300">
+                Paid For
+              </p>
+              <p className="text-2xl sm:text-3xl font-black text-white leading-tight mt-2 break-words">
+                {paidExitPass.itemsSummary}
+              </p>
+            </div>
+
+            <div className="bg-stone-900/90 border-2 border-amber-400/60 rounded-3xl p-6 text-center shadow-xl">
+              <p className="text-xs font-black uppercase tracking-widest text-amber-300">
+                Total Amount Paid
+              </p>
+              <p className="text-6xl font-black bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent mt-2 tracking-tight">
+                £{paidExitPass.totalAmount.toFixed(2)}
+              </p>
+              <div className="mt-3 inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 px-3.5 py-1 rounded-full text-xs font-extrabold">
+                <span>● Verified Card •••• {paidExitPass.cardLast4}</span>
+              </div>
+              <p className="text-[11px] text-stone-400 font-semibold mt-2">
+                {paidExitPass.paidAt}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPaidExitPass(null)}
+            className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-amber-300 hover:from-emerald-300 hover:to-amber-200 text-stone-950 text-xs font-black uppercase tracking-widest shadow-lg cursor-pointer active:scale-[0.98] transition-all"
+          >
+            Done • Back to Menu
+          </button>
+        </div>
+      )}
     </div>
   );
 }
