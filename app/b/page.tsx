@@ -1,7 +1,6 @@
-
-
-
 //////////C:\Users\Shanon\al-rajjak-1\app\b\page.tsx
+
+
 
 
 
@@ -9,8 +8,10 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import SquareCheckoutModal from '@/components/SquareCheckoutModal';
+import React, { useState } from 'react';
+import SquareCheckoutModal from '../../components/SquareCheckoutModal';
+
+const SHOP_ID = 'barber-king-w1u';
 
 interface Service {
   id: string;
@@ -145,12 +146,12 @@ interface CartItem {
   quantity: number;
 }
 
-interface OrderHistoryItem {
+interface PaidExitPass {
   orderId: string;
-  time: string;
-  items: CartItem[];
+  itemsSummary: string;
   totalAmount: number;
   cardLast4: string;
+  paidAt: string;
 }
 
 export default function BarberMenuPage() {
@@ -158,22 +159,8 @@ export default function BarberMenuPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isSquareModalOpen, setIsSquareModalOpen] = useState<boolean>(false);
-  const [showHistory, setShowHistory] = useState<boolean>(false);
-  const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
+  const [paidExitPass, setPaidExitPass] = useState<PaidExitPass | null>(null);
   const [paymentSuccessToast, setPaymentSuccessToast] = useState<string | null>(null);
-
-  useEffect(() => {
-    const savedOrders = localStorage.getItem('barber_king_orders');
-    if (savedOrders) {
-      try {
-        setOrderHistory(JSON.parse(savedOrders));
-      } catch (e) {
-        setOrderHistory([]);
-      }
-    } else {
-      setOrderHistory([]);
-    }
-  }, []);
 
   const currentCategoryData = MENU_DATA.find((cat) => cat.id === activeCategory) || MENU_DATA[0];
 
@@ -204,38 +191,50 @@ export default function BarberMenuPage() {
   const totalItemsCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = cart.reduce((sum, item) => sum + item.priceValue * item.quantity, 0);
 
-  const handlePaymentSuccess = (orderId: string, cardLast4: string) => {
-    const newOrder: OrderHistoryItem = {
-      orderId,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      items: [...cart],
-      totalAmount: totalPrice,
-      cardLast4,
-    };
+  const handlePaymentSuccess = async (orderId: string, cardLast4: string) => {
+    const itemsSummary = cart.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+    const amountToSave = totalPrice;
+    const paidAt = new Date().toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
-    const updatedOrders = [newOrder, ...orderHistory];
-    setOrderHistory(updatedOrders);
-    localStorage.setItem('barber_king_orders', JSON.stringify(updatedOrders));
+    setPaidExitPass({
+      orderId,
+      itemsSummary,
+      totalAmount: amountToSave,
+      cardLast4,
+      paidAt,
+    });
 
     setCart([]);
     setIsSquareModalOpen(false);
     setIsCartOpen(false);
-    setShowHistory(true);
 
-    setPaymentSuccessToast(`Service Paid #${orderId} (£{totalPrice.toFixed(2)})!`);
+    setPaymentSuccessToast(`Service Paid #${orderId} (£${amountToSave.toFixed(2)})!`);
     setTimeout(() => setPaymentSuccessToast(null), 4000);
-  };
 
-  const clearDemoOrders = () => {
-    setOrderHistory([]);
-    localStorage.removeItem('barber_king_orders');
+    try {
+      await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          shopId: SHOP_ID,
+          itemsSummary,
+          totalAmount: amountToSave,
+          cardLast4,
+        }),
+      });
+    } catch (err) {
+      console.error('Error saving order to Firestore:', err);
+    }
   };
-
-  const totalRevenue = orderHistory.reduce((sum, order) => sum + order.totalAmount, 0);
 
   return (
     <div className="min-h-screen w-full bg-neutral-950 flex flex-col antialiased selection:bg-neutral-900 selection:text-white m-0 p-0">
-      
       <style jsx>{`
         @keyframes colorShift {
           0% { background-position: 0% 50%; }
@@ -259,11 +258,9 @@ export default function BarberMenuPage() {
       )}
 
       <div className="w-full h-dvh bg-white text-neutral-900 flex flex-col overflow-hidden relative m-0 p-0">
-        
         {/* NAVBAR */}
         <header className="bg-neutral-950 text-white px-4 py-3.5 flex-shrink-0 border-b border-neutral-800/80 z-30 fixed top-0 left-0 right-0 shadow-md">
           <div className="flex items-center justify-between w-full">
-            
             <div className="flex items-center gap-3 group">
               <div className="w-9 h-9 rounded-xl bg-transparent border border-amber-500/30 flex items-center justify-center text-amber-400 text-base shadow-sm flex-shrink-0 group-hover:scale-105 transition-transform duration-300">
                 ✂️
@@ -278,217 +275,124 @@ export default function BarberMenuPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            {totalItemsCount > 0 && (
               <button
-                onClick={() => setShowHistory(!showHistory)}
-                className="bg-amber-400 hover:bg-amber-300 text-neutral-950 px-3.5 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-md active:scale-95"
+                onClick={() => setIsCartOpen(true)}
+                className="bg-amber-400 hover:bg-amber-300 text-neutral-950 px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
               >
-                {showHistory ? '← Back to Menu' : '📊 Owner Dashboard'}
+                <span>🛒 Cart</span>
+                <span className="bg-neutral-950 text-amber-300 px-1.5 py-0.5 rounded-full text-[10px]">
+                  {totalItemsCount}
+                </span>
               </button>
-
-              {totalItemsCount > 0 && !showHistory && (
-                <button
-                  onClick={() => setIsCartOpen(true)}
-                  className="bg-amber-400 hover:bg-amber-300 text-neutral-950 px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
-                >
-                  <span>🛒 Cart</span>
-                  <span className="bg-neutral-950 text-amber-300 px-1.5 py-0.5 rounded-full text-[10px]">
-                    {totalItemsCount}
-                  </span>
-                </button>
-              )}
-            </div>
-
+            )}
           </div>
         </header>
 
         {/* CATEGORY TABS */}
-        {!showHistory && (
-          <div className="w-full bg-neutral-100 border-b border-neutral-200/90 z-20 fixed top-[65px] left-0 right-0">
-            <div className="flex w-full">
-              {MENU_DATA.map((cat) => {
-                const isActive = cat.id === activeCategory;
-                return (
-                  <button
-                    key={cat.id}
-                    onClick={() => setActiveCategory(cat.id)}
-                    className={`flex-1 h-12 px-1 text-center text-xs font-bold tracking-wide transition-all duration-200 relative cursor-pointer select-none flex items-center justify-center ${
-                      isActive
-                        ? 'bg-neutral-900 text-white shadow-inner'
-                        : 'text-neutral-700 hover:text-neutral-900 bg-neutral-100 hover:bg-neutral-200/70'
-                    }`}
-                  >
-                    <span className={`transition-all duration-200 truncate ${isActive ? 'animated-gradient-text font-black' : 'text-neutral-700 font-semibold'}`}>
-                      {cat.title}
-                    </span>
-                    {isActive && (
-                      <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-rose-500 to-cyan-400 animate-pulse"></div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* MAIN VIEW: OWNER DASHBOARD OR SERVICES LIST */}
-        {showHistory ? (
-          <main className="w-full overflow-y-auto bg-neutral-50 px-4 pt-[85px] pb-32 space-y-4 z-10">
-            
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowHistory(false)}
-                className="flex-1 bg-neutral-950 hover:bg-neutral-900 text-amber-400 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-md cursor-pointer transition-all active:scale-95"
-              >
-                <span>← Return to Menu & Pay Services</span>
-              </button>
-
-              {orderHistory.length > 0 && (
+        <div className="w-full bg-neutral-100 border-b border-neutral-200/90 z-20 fixed top-[65px] left-0 right-0">
+          <div className="flex w-full">
+            {MENU_DATA.map((cat) => {
+              const isActive = cat.id === activeCategory;
+              return (
                 <button
-                  onClick={clearDemoOrders}
-                  className="bg-rose-100 hover:bg-rose-200 text-rose-700 px-3.5 py-3 rounded-2xl text-xs font-black cursor-pointer transition-all active:scale-95"
-                  title="Reset Demo Data"
+                  key={cat.id}
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={`flex-1 h-12 px-1 text-center text-xs font-bold tracking-wide transition-all duration-200 relative cursor-pointer select-none flex items-center justify-center ${
+                    isActive
+                      ? 'bg-neutral-900 text-white shadow-inner'
+                      : 'text-neutral-700 hover:text-neutral-900 bg-neutral-100 hover:bg-neutral-200/70'
+                  }`}
                 >
-                  Reset
+                  <span className={`transition-all duration-200 truncate ${isActive ? 'animated-gradient-text font-black' : 'text-neutral-700 font-semibold'}`}>
+                    {cat.title}
+                  </span>
+                  {isActive && (
+                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-rose-500 to-cyan-400 animate-pulse"></div>
+                  )}
                 </button>
-              )}
-            </div>
+              );
+            })}
+          </div>
+        </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white border border-neutral-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
-                <span className="text-[10px] uppercase font-extrabold tracking-wider text-amber-600">Total Revenue Today</span>
-                <h3 className="text-2xl font-black text-neutral-900 mt-2">£{totalRevenue.toFixed(2)}</h3>
-                <p className="text-[10px] text-neutral-500 mt-1">Live POS Stream</p>
-              </div>
+        {/* MAIN SERVICES LIST */}
+        <main className="flex-1 overflow-y-auto bg-white px-4 pt-[130px] pb-32 space-y-4">
+          <div className="space-y-3.5">
+            {currentCategoryData.services.map((service) => {
+              const cartItem = cart.find((c) => c.id === service.id);
+              const qty = cartItem ? cartItem.quantity : 0;
 
-              <div className="bg-white border border-neutral-200 p-4 rounded-3xl shadow-sm flex flex-col justify-between">
-                <span className="text-[10px] uppercase font-extrabold tracking-wider text-emerald-600">Paid Services</span>
-                <h3 className="text-2xl font-black text-neutral-900 mt-2">{orderHistory.length}</h3>
-                <p className="text-[10px] text-neutral-500 mt-1">Square Verified</p>
-              </div>
-            </div>
-
-            <div className="space-y-3 pt-2">
-              <div className="flex justify-between items-center px-1">
-                <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600">Live Paid Services Stream</h3>
-                <span className="text-[10px] bg-emerald-100 text-emerald-700 border border-emerald-300 px-2 py-0.5 rounded-full font-extrabold">● Real-time Sync</span>
-              </div>
-
-              {orderHistory.length === 0 ? (
-                <div className="bg-white border border-neutral-200 p-8 rounded-3xl text-center space-y-2 shadow-xs">
-                  <span className="text-2xl">✂️</span>
-                  <p className="text-xs font-bold text-neutral-800">No paid services yet</p>
-                  <p className="text-[11px] text-neutral-500">Go to menu and pay for a service to see live updates instantly on this dashboard.</p>
-                </div>
-              ) : (
-                orderHistory.map((order, idx) => (
-                  <div key={idx} className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs space-y-2.5">
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-black text-neutral-900">Service #{order.orderId}</span>
-                        <span className="text-[9px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-extrabold">
-                          PAID •••• {order.cardLast4}
-                        </span>
-                      </div>
-                      <span className="text-sm font-black text-amber-600">£{order.totalAmount.toFixed(2)}</span>
-                    </div>
-
-                    <div className="bg-neutral-50 rounded-xl p-2.5 space-y-1 border border-neutral-100">
-                      {order.items.map((item, i) => (
-                        <div key={i} className="flex justify-between text-[11px] text-neutral-700">
-                          <span>{item.quantity}x {item.name}</span>
-                          <span className="font-bold">£{(item.priceValue * item.quantity).toFixed(2)}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex justify-between items-center text-[10px] text-neutral-400">
-                      <span>Paid at {order.time}</span>
-                      <span className="text-emerald-600 font-bold">✓ Barber Station Notified</span>
-                    </div>
+              return (
+                <div
+                  key={service.id}
+                  className="group bg-white border border-neutral-200/90 hover:border-neutral-300 rounded-2xl flex items-stretch h-28 shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden"
+                >
+                  <div className="relative w-28 h-full bg-neutral-100 flex-shrink-0 overflow-hidden">
+                    <img
+                      src={service.image}
+                      alt={service.name}
+                      className="w-full h-full object-cover rounded-l-2xl group-hover:scale-105 transition-transform duration-300"
+                    />
                   </div>
-                ))
-              )}
-            </div>
-          </main>
-        ) : (
-          <main className="flex-1 overflow-y-auto bg-white px-4 pt-[130px] pb-32 space-y-4">
-            <div className="space-y-3.5">
-              {currentCategoryData.services.map((service) => {
-                const cartItem = cart.find((c) => c.id === service.id);
-                const qty = cartItem ? cartItem.quantity : 0;
 
-                return (
-                  <div
-                    key={service.id}
-                    className="group bg-white border border-neutral-200/90 hover:border-neutral-300 rounded-2xl flex items-stretch h-28 shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden"
-                  >
-                    <div className="relative w-28 h-full bg-neutral-100 flex-shrink-0 overflow-hidden">
-                      <img
-                        src={service.image}
-                        alt={service.name}
-                        className="w-full h-full object-cover rounded-l-2xl group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-
-                    <div className="flex-1 min-w-0 p-3 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between gap-1 mb-1">
-                          <h3 className="text-xs font-bold text-neutral-950 truncate tracking-tight">
-                            {service.name}
-                          </h3>
-                          {service.badge && (
-                            <span className="text-[9px] font-extrabold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/80 px-2 py-0.5 rounded-md flex-shrink-0">
-                              {service.badge}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-neutral-800 line-clamp-2 leading-relaxed font-medium">
-                          {service.description}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-black text-neutral-950 tracking-tight">
-                          {service.price}
-                        </span>
-
-                        {qty === 0 ? (
-                          <button
-                            onClick={() => addToCart(service)}
-                            className="bg-neutral-950 hover:bg-neutral-800 text-amber-400 px-3 py-1 rounded-xl text-xs font-extrabold active:scale-95 cursor-pointer"
-                          >
-                            + Select
-                          </button>
-                        ) : (
-                          <div className="flex items-center gap-2 bg-neutral-100 border border-neutral-300 rounded-xl px-2 py-1">
-                            <button
-                              onClick={() => decreaseQuantity(service.id)}
-                              className="w-5 h-5 bg-white border border-neutral-300 text-neutral-800 font-bold rounded-md flex items-center justify-center active:scale-90 cursor-pointer text-xs"
-                            >
-                              -
-                            </button>
-                            <span className="text-xs font-extrabold text-neutral-900 w-3 text-center">{qty}</span>
-                            <button
-                              onClick={() => addToCart(service)}
-                              className="w-5 h-5 bg-neutral-950 text-amber-400 font-bold rounded-md flex items-center justify-center active:scale-90 cursor-pointer text-xs"
-                            >
-                              +
-                            </button>
-                          </div>
+                  <div className="flex-1 min-w-0 p-3 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <h3 className="text-xs font-bold text-neutral-950 truncate tracking-tight">
+                          {service.name}
+                        </h3>
+                        {service.badge && (
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/80 px-2 py-0.5 rounded-md flex-shrink-0">
+                            {service.badge}
+                          </span>
                         )}
                       </div>
+                      <p className="text-[11px] text-neutral-800 line-clamp-2 leading-relaxed font-medium">
+                        {service.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-black text-neutral-950 tracking-tight">
+                        {service.price}
+                      </span>
+
+                      {qty === 0 ? (
+                        <button
+                          onClick={() => addToCart(service)}
+                          className="bg-neutral-950 hover:bg-neutral-800 text-amber-400 px-3 py-1 rounded-xl text-xs font-extrabold active:scale-95 cursor-pointer"
+                        >
+                          + Select
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2 bg-neutral-100 border border-neutral-300 rounded-xl px-2 py-1">
+                          <button
+                            onClick={() => decreaseQuantity(service.id)}
+                            className="w-5 h-5 bg-white border border-neutral-300 text-neutral-800 font-bold rounded-md flex items-center justify-center active:scale-90 cursor-pointer text-xs"
+                          >
+                            -
+                          </button>
+                          <span className="text-xs font-extrabold text-neutral-900 w-3 text-center">{qty}</span>
+                          <button
+                            onClick={() => addToCart(service)}
+                            className="w-5 h-5 bg-neutral-950 text-amber-400 font-bold rounded-md flex items-center justify-center active:scale-90 cursor-pointer text-xs"
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </main>
-        )}
+                </div>
+              );
+            })}
+          </div>
+        </main>
 
         {/* FOOTER & CHECKOUT BAR */}
         <footer className="bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800 p-3.5 fixed bottom-0 left-0 right-0 z-30 shadow-lg space-y-2">
-          {cart.length > 0 && !showHistory && (
+          {cart.length > 0 && (
             <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3 flex items-center justify-between">
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-amber-400 font-bold">
@@ -591,6 +495,58 @@ export default function BarberMenuPage() {
           onPaymentSuccess={handlePaymentSuccess}
         />
 
+        {/* BIG COLORFUL PAID EXIT SCREEN (SHOW TO STAFF WHEN LEAVING) */}
+        {paidExitPass && (
+          <div className="fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-neutral-950 to-teal-950 text-white flex flex-col justify-between p-5 overflow-y-auto">
+            <div className="space-y-4 pt-2 text-center">
+              <div className="mx-auto w-16 h-16 rounded-full bg-gradient-to-tr from-emerald-400 to-lime-300 text-neutral-950 flex items-center justify-center text-3xl font-black shadow-lg shadow-emerald-500/40 animate-bounce">
+                ✓
+              </div>
+
+              <div className="inline-flex items-center gap-2 bg-emerald-400/20 border border-emerald-400/50 text-emerald-300 font-black text-xs px-4 py-1.5 rounded-full uppercase tracking-widest">
+                <span>Payment Successful • Show Staff</span>
+              </div>
+
+              <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
+                Barber King • Order #{paidExitPass.orderId}
+              </p>
+            </div>
+
+            <div className="my-4 space-y-4">
+              <div className="bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-amber-500/20 border-2 border-emerald-400/60 rounded-3xl p-5 text-center shadow-xl">
+                <p className="text-xs font-black uppercase tracking-widest text-emerald-300">
+                  Paid For
+                </p>
+                <p className="text-2xl sm:text-3xl font-black text-white leading-tight mt-2 break-words">
+                  {paidExitPass.itemsSummary}
+                </p>
+              </div>
+
+              <div className="bg-neutral-900/90 border-2 border-amber-400/60 rounded-3xl p-6 text-center shadow-xl">
+                <p className="text-xs font-black uppercase tracking-widest text-amber-300">
+                  Total Amount Paid
+                </p>
+                <p className="text-6xl font-black bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent mt-2 tracking-tight">
+                  £{paidExitPass.totalAmount.toFixed(2)}
+                </p>
+                <div className="mt-3 inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 px-3.5 py-1 rounded-full text-xs font-extrabold">
+                  <span>● Verified Card •••• {paidExitPass.cardLast4}</span>
+                </div>
+                <p className="text-[11px] text-neutral-400 font-semibold mt-2">
+                  {paidExitPass.paidAt}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPaidExitPass(null)}
+              className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:from-emerald-300 hover:to-teal-200 text-neutral-950 text-xs font-black uppercase tracking-widest shadow-lg cursor-pointer active:scale-[0.98] transition-all"
+            >
+              Done • Back to Menu
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

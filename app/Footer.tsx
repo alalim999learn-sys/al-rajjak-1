@@ -28,6 +28,8 @@ export default function Footer() {
     '/spanish/b',
     '/spanish/c',
     '/agent', 
+    '/b/dashboard',
+    '/c/dashboard',
     '/barber',
     '/b',
     '/c'
