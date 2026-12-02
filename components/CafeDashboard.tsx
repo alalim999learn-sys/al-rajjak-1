@@ -70,122 +70,154 @@ export default function CafeDashboard() {
   }, [period, loadOrders]);
 
   const periodTitle =
-    period === 'daily' ? 'Daily' : period === 'weekly' ? 'Weekly' : 'Monthly';
+    period === 'daily' ? 'Today' : period === 'weekly' ? 'This Week' : 'This Month';
 
   return (
-    <div className="min-h-screen bg-stone-950 text-stone-100 p-4 sm:p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 pb-4">
-          <div>
-            <p className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-              Astral Café • Separate Firebase Project
-            </p>
-            <h1 className="text-2xl font-black text-white mt-0.5">
-              Café Owner Dashboard
-            </h1>
+    <div className="min-h-screen w-full bg-stone-50 text-stone-900 p-4 sm:p-8 antialiased">
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Top Header */}
+        <div className="bg-white border border-stone-200 rounded-3xl p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#3e2723] text-amber-300 flex items-center justify-center text-2xl shadow-2xs flex-shrink-0">
+              ☕
+            </div>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800">
+                Astral Café • 8 Regency St
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-black text-stone-950 tracking-tight">
+                Sales & Orders Overview
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Link
               href="/c"
-              className="bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs px-3.5 py-2 rounded-xl"
+              className="bg-stone-100 hover:bg-stone-200 border border-stone-300 text-stone-800 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors"
             >
-              ← Back to /c Menu
+              ← View Menu
             </Link>
             <button
               type="button"
               onClick={() => loadOrders(period)}
-              className="bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-xs px-4 py-2 rounded-xl uppercase tracking-wider cursor-pointer"
+              className="bg-[#3e2723] hover:bg-[#2c1c19] text-amber-300 font-black text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-2xs cursor-pointer transition-colors"
             >
-              ↻ Sync
+              ↻ Refresh
             </button>
           </div>
         </div>
 
-        <div className="inline-flex bg-stone-900 border border-stone-800 p-1 rounded-2xl gap-1">
-          {(['daily', 'weekly', 'monthly'] as Period[]).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setPeriod(tab)}
-              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer ${
-                period === tab
-                  ? 'bg-amber-400 text-stone-950'
-                  : 'text-stone-400 hover:text-white'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+        {/* Period Filter Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex bg-white border border-stone-200 p-1.5 rounded-2xl shadow-2xs gap-1">
+            {(
+              [
+                { id: 'daily', label: 'Today' },
+                { id: 'weekly', label: 'This Week' },
+                { id: 'monthly', label: 'This Month' },
+              ] as { id: Period; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setPeriod(tab.id)}
+                className={`px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer ${
+                  period === tab.id
+                    ? 'bg-[#3e2723] text-amber-300 shadow-2xs'
+                    : 'text-stone-600 hover:text-stone-950 hover:bg-stone-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold px-3.5 py-1.5 rounded-full">
+            <span>●</span>
+            <span>Updated Live</span>
+          </span>
         </div>
 
         {errorMsg && (
-          <div className="bg-rose-950/70 border border-rose-500/50 text-rose-200 p-4 rounded-2xl text-xs font-bold">
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-2xl text-sm font-bold">
             ⚠️ {errorMsg}
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5">
-            <p className="text-xs uppercase font-bold text-stone-400">
-              {periodTitle} Café Revenue
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+          <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-2xs">
+            <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-stone-500">
+              {periodTitle}&apos;s Total Sales
             </p>
-            <p className="text-4xl font-black text-amber-400 mt-2">
+            <p className="text-4xl sm:text-5xl font-black text-stone-950 mt-2 tracking-tight">
               £{Number(data.totalAmount || 0).toFixed(2)}
             </p>
-            <p className="text-[11px] text-emerald-400 font-semibold mt-2">
-              ● Café Firestore Synced
+            <p className="text-xs font-bold text-emerald-700 mt-3">
+              ✓ All card payments recorded
             </p>
           </div>
 
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5">
-            <p className="text-xs uppercase font-bold text-stone-400">
-              {periodTitle} Paid Orders
+          <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-2xs">
+            <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-stone-500">
+              {periodTitle}&apos;s Paid Orders
             </p>
-            <p className="text-4xl font-black text-white mt-2">
+            <p className="text-4xl sm:text-5xl font-black text-stone-950 mt-2 tracking-tight">
               {loading ? '...' : data.count}
             </p>
-            <p className="text-[11px] text-stone-400 font-semibold mt-2">
-              Shop ID: {SHOP_ID}
+            <p className="text-xs font-semibold text-stone-500 mt-3">
+              {data.count === 1 ? '1 completed customer order' : `${data.count} completed customer orders`}
             </p>
           </div>
         </div>
 
-        <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black uppercase tracking-wider text-white">
-              Order History ({periodTitle})
+        {/* Orders List */}
+        <div className="bg-white border border-stone-200 rounded-3xl p-5 sm:p-6 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between border-b border-stone-100 pb-3.5">
+            <h2 className="text-base sm:text-lg font-black text-stone-950">
+              Recent Orders ({periodTitle})
             </h2>
-            <span className="text-xs text-emerald-400 font-bold">
-              ● Live Firestore
+            <span className="text-xs sm:text-sm font-extrabold text-stone-500">
+              {data.orders.length} {data.orders.length === 1 ? 'order' : 'orders'}
             </span>
           </div>
 
           {loading ? (
-            <p className="text-xs text-stone-400 py-6 text-center">Loading café orders...</p>
+            <p className="text-sm font-semibold text-stone-500 py-10 text-center">
+              Loading orders...
+            </p>
           ) : data.orders.length === 0 ? (
-            <p className="text-xs text-stone-400 py-6 text-center">
-              No café orders found for {period}.
+            <p className="text-sm font-semibold text-stone-500 py-10 text-center">
+              No paid orders for {periodTitle.toLowerCase()} yet.
             </p>
           ) : (
-            <div className="divide-y divide-stone-800">
+            <div className="divide-y divide-stone-100">
               {data.orders.map((order) => (
                 <div
                   key={order.orderId}
-                  className="py-3 flex flex-wrap items-center justify-between gap-2"
+                  className="py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-stone-50/70 px-2 rounded-2xl transition-colors"
                 >
-                  <div>
-                    <p className="text-xs font-black text-white">
-                      #{order.orderId} • {order.itemsSummary}
-                    </p>
-                    <p className="text-[11px] text-stone-400">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="bg-stone-100 border border-stone-200 text-stone-900 text-xs font-black px-2.5 py-0.5 rounded-lg">
+                        Order #{order.orderId}
+                      </span>
+                      <p className="text-sm sm:text-base font-extrabold text-stone-950">
+                        {order.itemsSummary}
+                      </p>
+                    </div>
+                    <p className="text-xs font-semibold text-stone-500">
                       {new Date(order.createdAt).toLocaleString('en-GB')}
                       {order.cardLast4 ? ` • Card •••• ${order.cardLast4}` : ''}
                     </p>
                   </div>
-                  <span className="text-sm font-black text-emerald-400">
-                    £{Number(order.totalAmount).toFixed(2)}
-                  </span>
+
+                  <div className="text-right">
+                    <span className="text-base sm:text-lg font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 rounded-xl inline-block">
+                      £{Number(order.totalAmount).toFixed(2)}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>

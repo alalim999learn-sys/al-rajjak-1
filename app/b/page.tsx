@@ -143,11 +143,13 @@ interface CartItem {
   name: string;
   price: string;
   priceValue: number;
+  image: string;
   quantity: number;
 }
 
 interface PaidExitPass {
   orderId: string;
+  items: CartItem[];
   itemsSummary: string;
   totalAmount: number;
   cardLast4: string;
@@ -164,13 +166,23 @@ export default function BarberMenuPage() {
 
   const currentCategoryData = MENU_DATA.find((cat) => cat.id === activeCategory) || MENU_DATA[0];
 
-  const addToCart = (service: Service) => {
+  const addToCart = (service: { id: string; name: string; price: string; priceValue: number; image?: string }) => {
     setCart((prevCart) => {
       const existing = prevCart.find((c) => c.id === service.id);
       if (existing) {
         return prevCart.map((c) => (c.id === service.id ? { ...c, quantity: c.quantity + 1 } : c));
       }
-      return [...prevCart, { id: service.id, name: service.name, price: service.price, priceValue: service.priceValue, quantity: 1 }];
+      return [
+        ...prevCart,
+        {
+          id: service.id,
+          name: service.name,
+          price: service.price,
+          priceValue: service.priceValue,
+          image: service.image || '/30/standard.jpg',
+          quantity: 1,
+        },
+      ];
     });
   };
 
@@ -192,7 +204,8 @@ export default function BarberMenuPage() {
   const totalPrice = cart.reduce((sum, item) => sum + item.priceValue * item.quantity, 0);
 
   const handlePaymentSuccess = async (orderId: string, cardLast4: string) => {
-    const itemsSummary = cart.map((item) => `${item.quantity}x ${item.name}`).join(', ');
+    const purchasedItems = [...cart];
+    const itemsSummary = purchasedItems.map((item) => `${item.quantity}x ${item.name}`).join(', ');
     const amountToSave = totalPrice;
     const paidAt = new Date().toLocaleString('en-GB', {
       day: '2-digit',
@@ -203,6 +216,7 @@ export default function BarberMenuPage() {
 
     setPaidExitPass({
       orderId,
+      items: purchasedItems,
       itemsSummary,
       totalAmount: amountToSave,
       cardLast4,
@@ -403,18 +417,9 @@ export default function BarberMenuPage() {
               <div className="flex gap-2">
                 <button
                   onClick={() => setIsCartOpen(true)}
-                  className="bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs px-3 py-2 rounded-lg font-bold cursor-pointer"
+                  className="bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black px-4 py-2 rounded-lg text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-95"
                 >
-                  View Cart
-                </button>
-                <button
-                  onClick={() => {
-                    setIsCartOpen(false);
-                    setIsSquareModalOpen(true);
-                  }}
-                  className="bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black px-4 py-2 rounded-lg text-xs uppercase tracking-wider cursor-pointer"
-                >
-                  Pay Now
+                  Checkout
                 </button>
               </div>
             </div>
@@ -447,16 +452,23 @@ export default function BarberMenuPage() {
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {cart.map((item) => (
                   <div key={item.id} className="flex justify-between items-center border-b pb-3">
-                    <div>
-                      <h4 className="font-bold text-xs text-neutral-900">{item.name}</h4>
-                      <p className="text-xs text-neutral-500">{item.price} each</p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="w-11 h-11 rounded-xl object-cover border border-neutral-200 flex-shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-xs text-neutral-900 truncate">{item.name}</h4>
+                        <p className="text-xs text-neutral-500">{item.price} each</p>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-shrink-0">
                       <button onClick={() => decreaseQuantity(item.id)} className="w-6 h-6 bg-neutral-100 border border-neutral-300 rounded font-bold text-xs cursor-pointer flex items-center justify-center">
                         -
                       </button>
                       <span className="text-xs font-bold w-4 text-center">{item.quantity}</span>
-                      <button onClick={() => addToCart({ id: item.id, name: item.name, price: item.price, priceValue: item.priceValue, description: '', image: '' })} className="w-6 h-6 bg-neutral-950 text-amber-400 rounded font-bold text-xs cursor-pointer flex items-center justify-center">
+                      <button onClick={() => addToCart({ id: item.id, name: item.name, price: item.price, priceValue: item.priceValue, image: item.image })} className="w-6 h-6 bg-neutral-950 text-amber-400 rounded font-bold text-xs cursor-pointer flex items-center justify-center">
                         +
                       </button>
                       <button onClick={() => removeItemCompletely(item.id)} className="ml-2 text-rose-500 hover:text-rose-700 text-xs font-bold cursor-pointer" title="Remove">
@@ -477,9 +489,9 @@ export default function BarberMenuPage() {
                     setIsCartOpen(false);
                     setIsSquareModalOpen(true);
                   }}
-                  className="w-full bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow-md cursor-pointer"
+                  className="w-full bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95"
                 >
-                  Proceed to Pay (£{totalPrice.toFixed(2)})
+                  Proceed to Pay (£{totalPrice.toFixed(2)}) →
                 </button>
               </div>
             </div>
@@ -495,56 +507,94 @@ export default function BarberMenuPage() {
           onPaymentSuccess={handlePaymentSuccess}
         />
 
-        {/* BIG COLORFUL PAID EXIT SCREEN (SHOW TO STAFF WHEN LEAVING) */}
+        {/* FULL WIDTH & FULL HEIGHT WHITE PAID SCREEN */}
         {paidExitPass && (
-          <div className="fixed inset-0 z-50 bg-gradient-to-br from-emerald-950 via-neutral-950 to-teal-950 text-white flex flex-col justify-between p-5 overflow-y-auto">
-            <div className="space-y-4 pt-2 text-center">
-              <div className="mx-auto w-16 h-16 rounded-full bg-gradient-to-tr from-emerald-400 to-lime-300 text-neutral-950 flex items-center justify-center text-3xl font-black shadow-lg shadow-emerald-500/40 animate-bounce">
-                ✓
-              </div>
-
-              <div className="inline-flex items-center gap-2 bg-emerald-400/20 border border-emerald-400/50 text-emerald-300 font-black text-xs px-4 py-1.5 rounded-full uppercase tracking-widest">
-                <span>Payment Successful • Show Staff</span>
-              </div>
-
-              <p className="text-xs font-bold uppercase tracking-widest text-neutral-400">
-                Barber King • Order #{paidExitPass.orderId}
-              </p>
-            </div>
-
-            <div className="my-4 space-y-4">
-              <div className="bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-amber-500/20 border-2 border-emerald-400/60 rounded-3xl p-5 text-center shadow-xl">
-                <p className="text-xs font-black uppercase tracking-widest text-emerald-300">
-                  Paid For
-                </p>
-                <p className="text-2xl sm:text-3xl font-black text-white leading-tight mt-2 break-words">
-                  {paidExitPass.itemsSummary}
-                </p>
-              </div>
-
-              <div className="bg-neutral-900/90 border-2 border-amber-400/60 rounded-3xl p-6 text-center shadow-xl">
-                <p className="text-xs font-black uppercase tracking-widest text-amber-300">
-                  Total Amount Paid
-                </p>
-                <p className="text-6xl font-black bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent mt-2 tracking-tight">
-                  £{paidExitPass.totalAmount.toFixed(2)}
-                </p>
-                <div className="mt-3 inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-300 px-3.5 py-1 rounded-full text-xs font-extrabold">
-                  <span>● Verified Card •••• {paidExitPass.cardLast4}</span>
+          <div className="fixed inset-0 z-50 w-screen h-dvh bg-white text-neutral-900 grid grid-rows-[auto_1fr_auto] overflow-hidden">
+            <div className="w-full bg-emerald-50 border-b border-emerald-200 px-4 sm:px-8 py-4 sm:py-6 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-3xl sm:text-4xl font-black shadow-sm flex-shrink-0">
+                  ✓
                 </div>
-                <p className="text-[11px] text-neutral-400 font-semibold mt-2">
+                <div>
+                  <div className="inline-flex items-center gap-2 bg-white border border-emerald-300 text-emerald-700 px-3.5 py-1 rounded-full text-sm sm:text-base font-black uppercase tracking-wider">
+                    <span>● Payment Successful • Show Staff</span>
+                  </div>
+                  <p className="text-sm sm:text-base font-extrabold text-neutral-700 mt-1">
+                    Barber King • Order <span className="text-neutral-950 font-black">#{paidExitPass.orderId}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-left sm:text-right">
+                <p className="text-xs sm:text-sm font-bold text-neutral-500">
                   {paidExitPass.paidAt}
                 </p>
+                <p className="text-xs sm:text-sm font-black text-emerald-700">
+                  Verified Card •••• {paidExitPass.cardLast4}
+                </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPaidExitPass(null)}
-              className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-300 hover:from-emerald-300 hover:to-teal-200 text-neutral-950 text-xs font-black uppercase tracking-widest shadow-lg cursor-pointer active:scale-[0.98] transition-all"
-            >
-              Done • Back to Menu
-            </button>
+            <div className="w-full overflow-y-auto px-4 sm:px-8 py-5 sm:py-7 bg-white space-y-6">
+              <div className="border-b border-neutral-200 pb-5 text-center space-y-2">
+                <h2 className="text-2xl sm:text-4xl font-black uppercase tracking-wider text-neutral-950 text-center">
+                  Paid For ({paidExitPass.items.reduce((s, i) => s + i.quantity, 0)}{' '}
+                  {paidExitPass.items.reduce((s, i) => s + i.quantity, 0) === 1 ? 'Service' : 'Services'})
+                </h2>
+
+                <div className="pt-1 text-center">
+                  <p className="text-sm sm:text-base font-black uppercase tracking-wider text-neutral-600 text-center">
+                    Total Amount Paid
+                  </p>
+                  <p className="text-4xl sm:text-6xl font-black text-neutral-950 tracking-tight mt-0.5 text-center">
+                    £{paidExitPass.totalAmount.toFixed(2)}
+                  </p>
+                </div>
+
+                <p className="text-xs sm:text-sm font-bold text-neutral-400 text-center pt-1">
+                  74 Baker St, W1U 6TB
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 w-full">
+                {paidExitPass.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3.5 bg-neutral-50 border border-neutral-200 rounded-2xl p-3 sm:p-4"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-neutral-200 bg-white flex-shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-base sm:text-lg font-black text-neutral-950 truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-sm sm:text-base font-extrabold text-emerald-700 mt-0.5">
+                          {item.quantity} × {item.price}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="text-base sm:text-lg font-black text-neutral-950 flex-shrink-0">
+                      £{(item.priceValue * item.quantity).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="w-full bg-neutral-50 border-t border-neutral-200 px-4 sm:px-8 py-4 sm:py-5">
+              <button
+                type="button"
+                onClick={() => setPaidExitPass(null)}
+                className="w-full py-4 sm:py-5 px-8 rounded-2xl bg-neutral-950 hover:bg-neutral-800 text-amber-400 text-base sm:text-lg font-black uppercase tracking-wider shadow-md cursor-pointer active:scale-[0.98] transition-all"
+              >
+                Done • Back to Menu
+              </button>
+            </div>
           </div>
         )}
       </div>
